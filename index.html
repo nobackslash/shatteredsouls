@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shattered Souls</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Cinzel:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --black: #050008;
+    --deep: #0a0010;
+    --void: #12001a;
+    --purple-dark: #2d0050;
+    --purple: #6b21a8;
+    --purple-mid: #9333ea;
+    --purple-bright: #c084fc;
+    --purple-glow: #d8b4fe;
+    --red-blood: #7f1d1d;
+    --red: #dc2626;
+    --text: #e2c9ff;
+    --text-dim: #7c5fa8;
+    --mono: 'Space Mono', 'Courier New', monospace;
+    --serif: 'Cinzel', serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--black);
+    color: var(--text);
+    font-family: var(--mono);
+    overflow: hidden;
+    cursor: default;
+  }
+
+  /* ── CANVAS BACKGROUND ── */
+  #bg-canvas {
+    position: fixed; inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* ── SCANLINES ── */
+  .scanlines {
+    position: fixed; inset: 0; z-index: 1;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.18) 2px,
+      rgba(0,0,0,0.18) 4px
+    );
+  }
+
+  /* ── VIGNETTE ── */
+  .vignette {
+    position: fixed; inset: 0; z-index: 1;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center,
+      transparent 40%,
+      rgba(5,0,8,0.7) 80%,
+      rgba(5,0,8,0.97) 100%
+    );
+  }
+
+  /* ── NOISE OVERLAY ── */
+  .noise {
+    position: fixed; inset: 0; z-index: 1;
+    pointer-events: none;
+    opacity: 0.04;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    background-size: 256px 256px;
+    animation: noiseShift 0.5s steps(1) infinite;
+  }
+
+  @keyframes noiseShift {
+    0%   { background-position: 0 0; }
+    25%  { background-position: -30px 20px; }
+    50%  { background-position: 10px -15px; }
+    75%  { background-position: -20px -10px; }
+    100% { background-position: 5px 25px; }
+  }
+
+  /* ── SCREEN WRAPPER ── */
+  #app {
+    position: fixed; inset: 0;
+    z-index: 2;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .screen {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.1s;
+  }
+
+  .screen.active {
+    opacity: 1;
+    pointer-events: all;
+  }
+
+  /* ── GLITCH TRANSITION OVERLAY ── */
+  #glitch-overlay {
+    position: fixed; inset: 0; z-index: 99;
+    pointer-events: none;
+    opacity: 0;
+    background: var(--purple-dark);
+    mix-blend-mode: screen;
+  }
+
+  /* ══════════════════════════════
+     LANDING SCREEN
+  ══════════════════════════════ */
+  #screen-landing {
+    gap: 0;
+    overflow: hidden;
+  }
+
+  .ascii-wrap {
+    position: relative;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    padding: 0 20px;
+    margin-bottom: 0;
+  }
+
+  .ascii-title {
+    font-family: var(--mono);
+    font-size: clamp(3px, 0.62vw, 8px);
+    line-height: 1.2;
+    letter-spacing: 0;
+    white-space: pre;
+    color: var(--purple-mid);
+    text-shadow:
+      0 0 8px var(--purple),
+      0 0 30px rgba(147,51,234,0.5),
+      0 0 60px rgba(107,33,168,0.3);
+    animation: titlePulse 4s ease-in-out infinite;
+    position: relative;
+    z-index: 2;
+  }
+
+  @keyframes titlePulse {
+    0%, 100% { text-shadow: 0 0 8px var(--purple), 0 0 30px rgba(147,51,234,0.5), 0 0 60px rgba(107,33,168,0.3); }
+    50%       { text-shadow: 0 0 15px var(--purple-bright), 0 0 50px rgba(192,132,252,0.6), 0 0 100px rgba(147,51,234,0.4); }
+  }
+
+  /* Glitch layers */
+  .ascii-title::before,
+  .ascii-title::after {
+    content: attr(data-text);
+    position: absolute;
+    top: 0; left: 0;
+    white-space: pre;
+    font-size: inherit;
+    line-height: inherit;
+    letter-spacing: inherit;
+  }
+
+  .ascii-title::before {
+    color: rgba(220, 38, 38, 0.7);
+    animation: glitchA 6s infinite;
+    clip-path: inset(0);
+  }
+
+  .ascii-title::after {
+    color: rgba(192, 132, 252, 0.5);
+    animation: glitchB 7s infinite;
+    clip-path: inset(0);
+  }
+
+  @keyframes glitchA {
+    0%, 90%, 100% { transform: translate(0); clip-path: inset(100% 0 0 0); opacity: 0; }
+    91% { transform: translate(-3px, 1px); clip-path: inset(20% 0 60% 0); opacity: 1; }
+    92% { transform: translate(3px, -1px); clip-path: inset(50% 0 20% 0); opacity: 1; }
+    93% { transform: translate(-2px, 2px); clip-path: inset(30% 0 40% 0); opacity: 1; }
+    94% { transform: translate(0); clip-path: inset(100% 0 0 0); opacity: 0; }
+    96% { transform: translate(4px, 0); clip-path: inset(10% 0 70% 0); opacity: 1; }
+    97% { transform: translate(-4px, 1px); clip-path: inset(60% 0 10% 0); opacity: 1; }
+    98% { transform: translate(0); clip-path: inset(100% 0 0 0); opacity: 0; }
+  }
+
+  @keyframes glitchB {
+    0%, 85%, 100% { transform: translate(0); clip-path: inset(100% 0 0 0); opacity: 0; }
+    86% { transform: translate(5px, 0); clip-path: inset(40% 0 30% 0); opacity: 1; }
+    87% { transform: translate(-5px, -2px); clip-path: inset(10% 0 80% 0); opacity: 1; }
+    88% { transform: translate(0); clip-path: inset(100% 0 0 0); opacity: 0; }
+    94% { transform: translate(2px, 3px); clip-path: inset(70% 0 5% 0); opacity: 1; }
+    95% { transform: translate(-3px, -3px); clip-path: inset(5% 0 75% 0); opacity: 1; }
+    96% { transform: translate(0); clip-path: inset(100% 0 0 0); opacity: 0; }
+  }
+
+  /* Lore text */
+  .lore-block {
+    text-align: center;
+    margin: 28px 0 36px;
+    min-height: 80px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .lore-line {
+    font-family: var(--mono);
+    font-size: clamp(11px, 1.1vw, 14px);
+    color: var(--text-dim);
+    letter-spacing: 0.15em;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 0.8s ease, transform 0.8s ease;
+    font-style: italic;
+  }
+
+  .lore-line.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .lore-line.active-typing {
+    color: var(--purple-bright);
+  }
+
+  .lore-line.active-typing::after {
+    content: '█';
+    animation: blink 0.7s step-end infinite;
+    color: var(--purple-mid);
+    margin-left: 2px;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  /* CTA buttons */
+  .cta-group {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .btn-enter {
+    font-family: var(--serif);
+    font-size: 12px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    padding: 14px 40px;
+    background: transparent;
+    border: 1px solid var(--purple-mid);
+    color: var(--purple-bright);
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s;
+  }
+
+  .btn-enter::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--purple-dark);
+    transform: translateX(-100%);
+    transition: transform 0.3s ease;
+    z-index: -1;
+  }
+
+  .btn-enter:hover::before { transform: translateX(0); }
+  .btn-enter:hover {
+    color: var(--purple-glow);
+    border-color: var(--purple-bright);
+    box-shadow: 0 0 20px rgba(147,51,234,0.4), inset 0 0 20px rgba(107,33,168,0.2);
+    text-shadow: 0 0 10px var(--purple-bright);
+  }
+
+  .btn-enter:active { transform: scale(0.97); }
+
+  .btn-secondary {
+    font-family: var(--serif);
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    padding: 10px 24px;
+    background: transparent;
+    border: 1px solid var(--text-dim);
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+
+  .btn-secondary:hover {
+    border-color: var(--purple-mid);
+    color: var(--text);
+  }
+
+  /* Scroll hint */
+  .scroll-hint {
+    position: absolute;
+    bottom: 32px;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    color: var(--text-dim);
+    animation: fadeUpDown 2s ease-in-out infinite;
+    opacity: 0.5;
+  }
+
+  @keyframes fadeUpDown {
+    0%, 100% { transform: translateY(0); opacity: 0.3; }
+    50% { transform: translateY(-5px); opacity: 0.7; }
+  }
+
+  /* Decorative corners */
+  .corner {
+    position: absolute;
+    width: 24px; height: 24px;
+    border-color: var(--purple-dark);
+    border-style: solid;
+    opacity: 0.6;
+  }
+  .corner-tl { top: 24px; left: 24px; border-width: 1px 0 0 1px; }
+  .corner-tr { top: 24px; right: 24px; border-width: 1px 1px 0 0; }
+  .corner-bl { bottom: 24px; left: 24px; border-width: 0 0 1px 1px; }
+  .corner-br { bottom: 24px; right: 24px; border-width: 0 1px 1px 0; }
+
+  /* ══════════════════════════════
+     LOGIN SCREEN
+  ══════════════════════════════ */
+  #screen-login {
+    align-items: center;
+    justify-content: center;
+  }
+
+  .terminal-box {
+    width: min(520px, 92vw);
+    border: 1px solid rgba(107,33,168,0.4);
+    padding: 0;
+    position: relative;
+    background: rgba(8, 0, 12, 0.96);
+    box-shadow:
+      0 0 60px rgba(107,33,168,0.12),
+      0 0 120px rgba(45,0,80,0.15),
+      inset 0 0 60px rgba(5,0,8,0.6);
+  }
+
+  /* stone-worn top edge */
+  .terminal-box::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, var(--purple), rgba(192,132,252,0.8), var(--purple), transparent);
+  }
+
+  /* gothic corner marks */
+  .terminal-box::after {
+    content: '';
+    position: absolute;
+    inset: 8px;
+    border: 1px solid rgba(45,0,80,0.5);
+    pointer-events: none;
+  }
+
+  .terminal-body {
+    padding: 36px 40px 40px;
+  }
+
+  .gothic-crest {
+    text-align: center;
+    margin-bottom: 24px;
+  }
+
+  .gothic-crest-symbol {
+    font-size: 28px;
+    color: var(--purple);
+    text-shadow: 0 0 20px rgba(107,33,168,0.6);
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  .gothic-rule {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .gothic-rule::before,
+  .gothic-rule::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(107,33,168,0.5));
+  }
+  .gothic-rule::after {
+    background: linear-gradient(90deg, rgba(107,33,168,0.5), transparent);
+  }
+
+  .gothic-rule span {
+    font-size: 9px;
+    letter-spacing: 0.3em;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .login-title {
+    font-family: var(--serif);
+    font-size: clamp(20px, 2.5vw, 28px);
+    color: var(--purple-glow);
+    letter-spacing: 0.2em;
+    margin-bottom: 6px;
+    text-align: center;
+    text-shadow: 0 0 25px rgba(216,180,254,0.35);
+  }
+
+  .login-sub {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.15em;
+    margin-bottom: 28px;
+    font-style: italic;
+    text-align: center;
+  }
+
+  .field-group {
+    margin-bottom: 20px;
+  }
+
+  .field-label {
+    display: block;
+    font-size: 9px;
+    letter-spacing: 0.25em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    font-family: var(--serif);
+  }
+
+  .field-input {
+    width: 100%;
+    background: rgba(45, 0, 80, 0.2);
+    border: 1px solid var(--purple-dark);
+    border-bottom-color: var(--purple);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 10px 14px;
+    outline: none;
+    transition: all 0.3s;
+    letter-spacing: 0.1em;
+  }
+
+  .field-input:focus {
+    border-color: var(--purple-mid);
+    background: rgba(107,33,168,0.1);
+    box-shadow: 0 0 15px rgba(107,33,168,0.2);
+    color: var(--purple-glow);
+  }
+
+  .field-input::placeholder {
+    color: rgba(124,95,168,0.4);
+    font-style: italic;
+  }
+
+  .login-error {
+    font-size: 10px;
+    color: var(--red);
+    letter-spacing: 0.15em;
+    min-height: 16px;
+    margin-bottom: 16px;
+    font-style: italic;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .login-error.show { opacity: 1; }
+
+  .btn-login {
+    width: 100%;
+    padding: 14px;
+    background: linear-gradient(135deg, var(--purple-dark), rgba(107,33,168,0.25));
+    border: 1px solid var(--purple-mid);
+    border-top-color: rgba(192,132,252,0.4);
+    color: var(--purple-glow);
+    font-family: var(--serif);
+    font-size: 12px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-login::after {
+    content: '';
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 0; height: 0;
+    background: rgba(147,51,234,0.3);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    transition: width 0.5s, height 0.5s, opacity 0.5s;
+    opacity: 0;
+  }
+
+  .btn-login:active::after {
+    width: 300px; height: 300px; opacity: 0;
+  }
+
+  .btn-login:hover {
+    background: linear-gradient(135deg, rgba(107,33,168,0.5), rgba(147,51,234,0.3));
+    box-shadow: 0 0 25px rgba(107,33,168,0.3);
+    text-shadow: 0 0 10px var(--purple-bright);
+  }
+
+  .login-footer {
+    margin-top: 20px;
+    text-align: center;
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 0.15em;
+  }
+
+  .login-footer a {
+    color: var(--purple-mid);
+    cursor: pointer;
+    text-decoration: none;
+    transition: color 0.2s;
+  }
+
+  .login-footer a:hover { color: var(--purple-bright); }
+
+  .back-btn {
+    position: absolute;
+    top: 50%; left: 40px;
+    transform: translateY(-50%);
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    color: var(--text-dim);
+    cursor: pointer;
+    background: none; border: none;
+    transition: color 0.3s;
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .back-btn:hover { color: var(--purple-bright); }
+
+  /* Loading bar */
+  .loading-bar {
+    width: 100%;
+    height: 2px;
+    background: var(--purple-dark);
+    overflow: hidden;
+    display: none;
+    margin-top: 12px;
+  }
+
+  .loading-bar.active { display: block; }
+
+  .loading-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--purple), var(--purple-bright));
+    width: 0%;
+    transition: width 0.1s linear;
+    box-shadow: 0 0 8px var(--purple-mid);
+  }
+
+  /* ══════════════════════════════
+     DOWNLOAD SCREEN
+  ══════════════════════════════ */
+  #screen-download {
+    overflow-y: auto;
+    padding: 60px 20px;
+  }
+
+  .download-wrap {
+    width: min(800px, 95vw);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 48px;
+  }
+
+  .dl-header {
+    text-align: center;
+  }
+
+  .dl-title {
+    font-family: var(--serif);
+    font-size: clamp(22px, 3vw, 36px);
+    color: var(--purple-glow);
+    letter-spacing: 0.2em;
+    text-shadow: 0 0 30px rgba(216,180,254,0.4);
+    margin-bottom: 10px;
+  }
+
+  .dl-sub {
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.2em;
+    font-style: italic;
+  }
+
+  .dl-version {
+    display: inline-block;
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    color: var(--purple-mid);
+    border: 1px solid var(--purple-dark);
+    padding: 3px 12px;
+    margin-top: 10px;
+  }
+
+  /* Platform cards */
+  .platform-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    width: 100%;
+  }
+
+  .platform-card {
+    border: 1px solid var(--purple-dark);
+    background: rgba(10,0,16,0.7);
+    padding: 28px 24px;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .platform-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(107,33,168,0.1), transparent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .platform-card:hover {
+    border-color: var(--purple-mid);
+    box-shadow: 0 0 30px rgba(107,33,168,0.2), inset 0 0 20px rgba(45,0,80,0.5);
+    transform: translateY(-2px);
+  }
+
+  .platform-card:hover::before { opacity: 1; }
+
+  .platform-card.featured {
+    border-color: var(--purple);
+    background: rgba(45,0,80,0.3);
+  }
+
+  .platform-card.featured::after {
+    content: 'RECOMMENDED';
+    position: absolute;
+    top: 12px; right: -18px;
+    font-size: 7px;
+    letter-spacing: 0.2em;
+    color: var(--purple-bright);
+    background: var(--purple-dark);
+    padding: 3px 24px;
+    transform: rotate(45deg);
+    border: 1px solid var(--purple);
+  }
+
+  .platform-icon {
+    font-size: 32px;
+    line-height: 1;
+  }
+
+  .platform-name {
+    font-family: var(--serif);
+    font-size: 18px;
+    color: var(--purple-glow);
+    letter-spacing: 0.1em;
+  }
+
+  .platform-desc {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+    line-height: 1.6;
+  }
+
+  .platform-size {
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 0.15em;
+    margin-top: auto;
+  }
+
+  .btn-download {
+    padding: 10px 20px;
+    background: transparent;
+    border: 1px solid var(--purple-mid);
+    color: var(--purple-bright);
+    font-family: var(--serif);
+    font-size: 10px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.3s;
+    align-self: flex-start;
+  }
+
+  .btn-download:hover {
+    background: rgba(107,33,168,0.2);
+    box-shadow: 0 0 15px rgba(107,33,168,0.3);
+    color: var(--purple-glow);
+  }
+
+  /* System req */
+  .sys-req {
+    width: 100%;
+    border: 1px solid var(--purple-dark);
+    padding: 24px 28px;
+    background: rgba(10,0,16,0.6);
+  }
+
+  .sys-req-title {
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    color: var(--purple-mid);
+    text-transform: uppercase;
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--purple-dark);
+  }
+
+  .sys-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 32px;
+  }
+
+  .sys-item { font-size: 10px; line-height: 1.7; }
+  .sys-item-key { color: var(--text-dim); letter-spacing: 0.1em; }
+  .sys-item-val { color: var(--text); letter-spacing: 0.05em; }
+
+  /* Warning */
+  .dl-warning {
+    font-size: 9px;
+    color: var(--red-blood);
+    letter-spacing: 0.15em;
+    text-align: center;
+    font-style: italic;
+    border-top: 1px solid rgba(127,29,29,0.3);
+    padding-top: 16px;
+    width: 100%;
+  }
+
+  /* Download progress */
+  .dl-progress-overlay {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(5,0,8,0.95);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+  }
+
+  .dl-progress-overlay.show { display: flex; }
+
+  .dl-progress-title {
+    font-family: var(--serif);
+    font-size: 20px;
+    color: var(--purple-glow);
+    letter-spacing: 0.2em;
+  }
+
+  .dl-progress-bar {
+    width: min(400px, 80vw);
+    height: 3px;
+    background: var(--purple-dark);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .dl-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--purple), var(--purple-bright));
+    width: 0%;
+    box-shadow: 0 0 10px var(--purple-mid);
+    transition: width 0.05s linear;
+  }
+
+  .dl-progress-text {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.2em;
+  }
+
+  /* User greeting */
+  #user-greeting {
+    position: absolute;
+    top: 28px; right: 40px;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    color: var(--text-dim);
+    display: none;
+  }
+
+  #user-greeting span { color: var(--purple-mid); }
+
+  /* ── RIPPLE on click ── */
+  .glitch-flash {
+    animation: glitchFlash 0.4s ease-out forwards;
+  }
+  @keyframes glitchFlash {
+    0%   { opacity: 0; background: rgba(107,33,168,0.6); }
+    30%  { opacity: 1; }
+    70%  { opacity: 0.4; }
+    100% { opacity: 0; background: rgba(5,0,8,0.0); }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+<div class="scanlines"></div>
+<div class="vignette"></div>
+<div class="noise"></div>
+<div id="glitch-overlay"></div>
+
+<!-- DOWNLOAD PROGRESS -->
+<div class="dl-progress-overlay" id="dl-progress">
+  <div class="dl-progress-title">INITIATING DOWNLOAD</div>
+  <div class="dl-progress-bar">
+    <div class="dl-progress-fill" id="dl-fill"></div>
+  </div>
+  <div class="dl-progress-text" id="dl-progress-text">PREPARING FRAGMENTS... 0%</div>
+</div>
+
+<div id="app">
+
+  <!-- ══ SCREEN 1: LANDING ══ -->
+  <div class="screen active" id="screen-landing">
+    <div class="corner corner-tl"></div>
+    <div class="corner corner-tr"></div>
+    <div class="corner corner-bl"></div>
+    <div class="corner corner-br"></div>
+
+    <div class="ascii-wrap">
+      <pre class="ascii-title" id="ascii-art" data-text="  @@@@@@   @@@  @@@   @@@@@@   @@@@@@@  @@@@@@@  @@@@@@@@  @@@@@@@   @@@@@@@@  @@@@@@@       @@@@@@    @@@@@@   @@@  @@@  @@@        @@@@@@
+ @@@@@@@   @@@  @@@  @@@@@@@@  @@@@@@@  @@@@@@@  @@@@@@@@  @@@@@@@@  @@@@@@@@  @@@@@@@@     @@@@@@@   @@@@@@@@  @@@  @@@  @@@       @@@@@@@
+ !@@       @@!  @@@  @@!  @@@    @@!      @@!    @@!       @@!  @@@  @@!       @@!  @@@     !@@       @@!  @@@  @@!  @@@  @@!       !@@
+ !@!       !@!  @!@  !@!  @!@    !@!      !@!    !@!       !@!  @!@  !@!       !@!  @!@     !@!       !@!  @!@  !@!  @!@  !@!       !@!
+ !!@@!!    @!@!@!@!  @!@!@!@!    @!!      @!!    @!!!:!    @!@!!@!   @!!!:!    @!@  !@!     !!@@!!    @!@  !@!  @!@  !@!  @!!       !!@@!!
+  !!@!!!   !!!@!!!!  !!!@!!!!    !!!      !!!    !!!!!:    !!@!@!    !!!!!:    !@!  !!!      !!@!!!   !@!  !!!  !@!  !!!  !!!        !!@!!!
+      !:!  !!:  !!!  !!:  !!!    !!:      !!:    !!:       !!: :!!   !!:       !!:  !!!          !:!  !!:  !!!  !!:  !!!  !!:            !:!
+     !:!   :!:  !:!  :!:  !:!    :!:      :!:    :!:       :!:  !:!  :!:       :!:  !:!         !:!   :!:  !:!  :!:  !:!   :!:          !:!
+ :::: ::   ::   :::  ::   :::     ::       ::     :: ::::  ::   :::   :: ::::   :::: ::     :::: ::   ::::: ::  ::::: ::   :: ::::  :::: ::
+:: : :     :   : :   :   : :     :        :     : :: ::    :   : :  : :: ::   :: :  :      :: : :     : :  :    : :  :   : :: : :  :: : :  ">  @@@@@@   @@@  @@@   @@@@@@   @@@@@@@  @@@@@@@  @@@@@@@@  @@@@@@@   @@@@@@@@  @@@@@@@       @@@@@@    @@@@@@   @@@  @@@  @@@        @@@@@@
+ @@@@@@@   @@@  @@@  @@@@@@@@  @@@@@@@  @@@@@@@  @@@@@@@@  @@@@@@@@  @@@@@@@@  @@@@@@@@     @@@@@@@   @@@@@@@@  @@@  @@@  @@@       @@@@@@@
+ !@@       @@!  @@@  @@!  @@@    @@!      @@!    @@!       @@!  @@@  @@!       @@!  @@@     !@@       @@!  @@@  @@!  @@@  @@!       !@@
+ !@!       !@!  @!@  !@!  @!@    !@!      !@!    !@!       !@!  @!@  !@!       !@!  @!@     !@!       !@!  @!@  !@!  @!@  !@!       !@!
+ !!@@!!    @!@!@!@!  @!@!@!@!    @!!      @!!    @!!!:!    @!@!!@!   @!!!:!    @!@  !@!     !!@@!!    @!@  !@!  @!@  !@!  @!!       !!@@!!
+  !!@!!!   !!!@!!!!  !!!@!!!!    !!!      !!!    !!!!!:    !!@!@!    !!!!!:    !@!  !!!      !!@!!!   !@!  !!!  !@!  !!!  !!!        !!@!!!
+      !:!  !!:  !!!  !!:  !!!    !!:      !!:    !!:       !!: :!!   !!:       !!:  !!!          !:!  !!:  !!!  !!:  !!!  !!:            !:!
+     !:!   :!:  !:!  :!:  !:!    :!:      :!:    :!:       :!:  !:!  :!:       :!:  !:!         !:!   :!:  !:!  :!:  !:!   :!:          !:!
+ :::: ::   ::   :::  ::   :::     ::       ::     :: ::::  ::   :::   :: ::::   :::: ::     :::: ::   ::::: ::  ::::: ::   :: ::::  :::: ::
+:: : :     :   : :   :   : :     :        :     : :: ::    :   : :  : :: ::   :: :  :      :: : :     : :  :    : :  :   : :: : :  :: : :  </pre>
+    </div>
+
+    <div class="lore-block" id="lore-block">
+      <div class="lore-line" id="lore-0">"one day you woke up"</div>
+      <div class="lore-line" id="lore-1">"when you looked around, nothing was the same"</div>
+      <div class="lore-line" id="lore-2">"you felt wrong. something was off."</div>
+      <div class="lore-line" id="lore-3">"You knew you were going to die."</div>
+    </div>
+
+    <div class="cta-group">
+      <button class="btn-enter" onclick="goTo('login')">▶ ENTER THE VOID</button>
+      <button class="btn-secondary" onclick="goTo('download')">DOWNLOAD NOW</button>
+    </div>
+
+    <div class="scroll-hint">▼ &nbsp; YOUR SOUL AWAITS &nbsp; ▼</div>
+  </div>
+
+  <!-- ══ SCREEN 2: LOGIN ══ -->
+  <div class="screen" id="screen-login">
+    <button class="back-btn" onclick="goTo('landing')">◀ &nbsp; RETREAT</button>
+    <div id="user-greeting">SOUL: <span id="greeting-name">—</span></div>
+
+    <div class="terminal-box">
+      <div class="terminal-body">
+
+        <div class="gothic-crest">
+          <span class="gothic-crest-symbol">☩</span>
+          <div class="gothic-rule"><span>SOUL REGISTRY</span></div>
+        </div>
+
+        <div class="login-title">Enter the Wasteland</div>
+        <div class="login-sub">those who are lost, are still found here</div>
+
+        <div class="field-group">
+          <label class="field-label" for="username">Username</label>
+          <input class="field-input" id="username" type="text" placeholder="your name..." autocomplete="off">
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="password">Password</label>
+          <input class="field-input" id="password" type="password" placeholder="••••••••" autocomplete="off">
+        </div>
+
+        <div class="login-error" id="login-error">⚠ the void does not recognise you</div>
+
+        <button class="btn-login" id="btn-login-submit" onclick="doLogin()">
+          Cross the Threshold
+        </button>
+        <div class="loading-bar" id="login-loading">
+          <div class="loading-fill" id="login-fill"></div>
+        </div>
+
+        <div class="login-footer">
+          <span>no account yet? </span>
+          <a onclick="doRegister()">Register</a>
+          &nbsp;·&nbsp;
+          <a onclick="forgotPassword()">Forgot password?</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SCREEN 3: DOWNLOAD ══ -->
+  <div class="screen" id="screen-download">
+    <button class="back-btn" onclick="goTo('landing')" style="position:fixed;top:28px;left:40px;transform:none">◀ &nbsp; RETREAT</button>
+
+    <div class="download-wrap">
+      <div class="dl-header">
+        <div class="dl-title">CLAIM YOUR COPY</div>
+        <div class="dl-sub">descend into the shattered wasteland</div>
+        <div class="dl-version">v0.9.4 — EARLY ACCESS — BUILD 2024.04</div>
+      </div>
+
+      <div class="platform-grid">
+
+        <div class="platform-card featured" onclick="startDownload('Windows', '420 MB')">
+          <div class="platform-icon">⊞</div>
+          <div class="platform-name">Windows</div>
+          <div class="platform-desc">For Windows 10 / 11 (64-bit). Full client with all audio and visual effects.</div>
+          <div class="platform-size">420 MB · .exe installer</div>
+          <button class="btn-download">▸ DOWNLOAD</button>
+        </div>
+
+        <div class="platform-card" onclick="startDownload('Linux', '398 MB')">
+          <div class="platform-icon">◈</div>
+          <div class="platform-name">Linux</div>
+          <div class="platform-desc">Tested on Ubuntu 22.04+, Arch, Debian. AppImage — no install required.</div>
+          <div class="platform-size">398 MB · .AppImage</div>
+          <button class="btn-download">▸ DOWNLOAD</button>
+        </div>
+
+        <div class="platform-card" onclick="startDownload('Browser', null)">
+          <div class="platform-icon">◉</div>
+          <div class="platform-name">Browser</div>
+          <div class="platform-desc">Play instantly. No download. Recommended: Chrome, Firefox. Some features limited.</div>
+          <div class="platform-size">No install · runs in-tab</div>
+          <button class="btn-download">▸ PLAY NOW</button>
+        </div>
+
+      </div>
+
+      <div class="sys-req">
+        <div class="sys-req-title">▸ MINIMUM REQUIREMENTS</div>
+        <div class="sys-grid">
+          <div class="sys-item">
+            <div class="sys-item-key">OS</div>
+            <div class="sys-item-val">Windows 10 · Ubuntu 22.04</div>
+          </div>
+          <div class="sys-item">
+            <div class="sys-item-key">PROCESSOR</div>
+            <div class="sys-item-val">Any dual-core · 2.0 GHz</div>
+          </div>
+          <div class="sys-item">
+            <div class="sys-item-key">MEMORY</div>
+            <div class="sys-item-val">2 GB RAM</div>
+          </div>
+          <div class="sys-item">
+            <div class="sys-item-key">STORAGE</div>
+            <div class="sys-item-val">500 MB available</div>
+          </div>
+          <div class="sys-item">
+            <div class="sys-item-key">GRAPHICS</div>
+            <div class="sys-item-val">Any — text-based</div>
+          </div>
+          <div class="sys-item">
+            <div class="sys-item-key">NETWORK</div>
+            <div class="sys-item-val">Required for first launch</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dl-warning">
+        ⚠ &nbsp; WARNING: THIS GAME CONTAINS DISTURBING THEMES, COSMIC HORROR, AND INEVITABLE DEMISE &nbsp; ⚠
+      </div>
+    </div>
+  </div>
+
+</div><!-- #app -->
+
+<script>
+// ══════════════════════════════════════════
+// CANVAS STARFIELD + NEBULA
+// ══════════════════════════════════════════
+const canvas = document.getElementById('bg-canvas');
+const ctx = canvas.getContext('2d');
+
+let W, H, stars = [], particles = [], nebula = [];
+
+function resize() {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+
+function initStars() {
+  stars = Array.from({length: 220}, () => ({
+    x: Math.random() * W,
+    y: Math.random() * H,
+    r: Math.random() * 1.2 + 0.1,
+    a: Math.random(),
+    speed: Math.random() * 0.003 + 0.001,
+    twinkle: Math.random() * Math.PI * 2,
+  }));
+
+  nebula = Array.from({length: 18}, () => ({
+    x: Math.random() * W,
+    y: Math.random() * H,
+    r: Math.random() * 200 + 80,
+    a: Math.random() * 0.06 + 0.01,
+    hue: Math.random() > 0.5 ? 270 : 290,
+    dx: (Math.random() - 0.5) * 0.08,
+    dy: (Math.random() - 0.5) * 0.04,
+  }));
+
+  particles = Array.from({length: 80}, () => ({
+    x: Math.random() * W,
+    y: Math.random() * H,
+    vx: (Math.random() - 0.5) * 0.15,
+    vy: (Math.random() - 0.5) * 0.1,
+    r: Math.random() * 1.5 + 0.3,
+    a: Math.random() * 0.4 + 0.1,
+    hue: 270 + Math.random() * 30,
+  }));
+}
+
+let t = 0;
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // deep bg gradient
+  const grad = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, Math.max(W,H)*0.7);
+  grad.addColorStop(0, 'rgba(20,0,30,1)');
+  grad.addColorStop(1, 'rgba(5,0,8,1)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // nebula clouds
+  nebula.forEach(n => {
+    n.x += n.dx; n.y += n.dy;
+    if (n.x < -n.r) n.x = W + n.r;
+    if (n.x > W + n.r) n.x = -n.r;
+    if (n.y < -n.r) n.y = H + n.r;
+    if (n.y > H + n.r) n.y = -n.r;
+    const g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r);
+    g.addColorStop(0, `hsla(${n.hue},80%,30%,${n.a})`);
+    g.addColorStop(1, 'transparent');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // particles
+  particles.forEach(p => {
+    p.x += p.vx; p.y += p.vy;
+    if (p.x < 0) p.x = W; if (p.x > W) p.x = 0;
+    if (p.y < 0) p.y = H; if (p.y > H) p.y = 0;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${p.hue},70%,70%,${p.a})`;
+    ctx.fill();
+  });
+
+  // stars
+  t += 0.016;
+  stars.forEach(s => {
+    s.twinkle += s.speed * 2;
+    const alpha = s.a * (0.6 + 0.4 * Math.sin(s.twinkle));
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(220,180,255,${alpha})`;
+    ctx.fill();
+  });
+
+  requestAnimationFrame(draw);
+}
+
+window.addEventListener('resize', () => { resize(); initStars(); });
+resize(); initStars(); draw();
+
+
+// ══════════════════════════════════════════
+// LORE TYPEWRITER
+// ══════════════════════════════════════════
+const loreLines = [
+  "\"one day you woke up\"",
+  "\"when you looked around, nothing was the same\"",
+  "\"you felt wrong. something was off.\"",
+  "\"You knew you were going to die.\""
+];
+let loreIdx = 0;
+
+function animateLore() {
+  const el = document.getElementById(`lore-${loreIdx}`);
+  if (!el) return;
+  el.classList.add('visible', 'active-typing');
+  setTimeout(() => {
+    el.classList.remove('active-typing');
+    loreIdx++;
+    if (loreIdx < loreLines.length) {
+      setTimeout(animateLore, 1200);
+    }
+  }, 1800);
+}
+
+setTimeout(animateLore, 1200);
+
+
+// ══════════════════════════════════════════
+// SCREEN TRANSITIONS
+// ══════════════════════════════════════════
+let currentScreen = 'landing';
+
+function goTo(name) {
+  if (name === currentScreen) return;
+  const overlay = document.getElementById('glitch-overlay');
+
+  // Glitch flash
+  let flashes = 0;
+  const doFlash = () => {
+    overlay.style.opacity = Math.random() > 0.5 ? '1' : '0';
+    overlay.style.transform = `translateX(${(Math.random()-0.5)*10}px) skewX(${(Math.random()-0.5)*3}deg)`;
+    flashes++;
+    if (flashes < 8) {
+      setTimeout(doFlash, 40 + Math.random() * 40);
+    } else {
+      overlay.style.opacity = '1';
+      setTimeout(() => {
+        // swap screens
+        document.getElementById(`screen-${currentScreen}`).classList.remove('active');
+        document.getElementById(`screen-${name}`).classList.add('active');
+        currentScreen = name;
+        overlay.style.opacity = '0';
+        overlay.style.transform = '';
+      }, 80);
+    }
+  };
+  doFlash();
+}
+
+
+// ══════════════════════════════════════════
+// LOGIN
+// ══════════════════════════════════════════
+function doLogin() {
+  const user = document.getElementById('username').value.trim();
+  const pass = document.getElementById('password').value.trim();
+  const errEl = document.getElementById('login-error');
+  const loadEl = document.getElementById('login-loading');
+  const fillEl = document.getElementById('login-fill');
+
+  errEl.classList.remove('show');
+
+  if (!user || !pass) {
+    errEl.textContent = '⚠ you cannot enter without a name and cipher';
+    errEl.classList.add('show');
+    shakeBox();
+    return;
+  }
+
+  // Loading animation
+  document.getElementById('btn-login-submit').disabled = true;
+  loadEl.classList.add('active');
+  let pct = 0;
+  const iv = setInterval(() => {
+    pct += Math.random() * 18 + 4;
+    if (pct > 100) pct = 100;
+    fillEl.style.width = pct + '%';
+    if (pct >= 100) {
+      clearInterval(iv);
+      setTimeout(() => {
+        loadEl.classList.remove('active');
+        fillEl.style.width = '0';
+        document.getElementById('btn-login-submit').disabled = false;
+        document.getElementById('greeting-name').textContent = user.toUpperCase();
+        document.getElementById('user-greeting').style.display = 'block';
+        goTo('download');
+      }, 300);
+    }
+  }, 80);
+}
+
+function doRegister() {
+  const errEl = document.getElementById('login-error');
+  errEl.style.color = 'var(--purple-mid)';
+  errEl.textContent = '⟳ soul registry not yet open to new wanderers';
+  errEl.classList.add('show');
+  setTimeout(() => {
+    errEl.classList.remove('show');
+    errEl.style.color = '';
+  }, 3000);
+}
+
+function forgotPassword() {
+  const errEl = document.getElementById('login-error');
+  errEl.style.color = 'var(--text-dim)';
+  errEl.textContent = '// your cipher was always part of you';
+  errEl.classList.add('show');
+  setTimeout(() => {
+    errEl.classList.remove('show');
+    errEl.style.color = '';
+  }, 3000);
+}
+
+function shakeBox() {
+  const box = document.querySelector('.terminal-box');
+  box.style.animation = 'none';
+  box.style.transition = 'transform 0.05s';
+  let s = 0;
+  const shakes = [6,-6,4,-4,2,-2,0];
+  const doShake = () => {
+    box.style.transform = `translateX(${shakes[s]}px)`;
+    s++;
+    if (s < shakes.length) setTimeout(doShake, 50);
+    else box.style.transform = '';
+  };
+  doShake();
+}
+
+document.getElementById('password').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doLogin();
+});
+document.getElementById('username').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('password').focus();
+});
+
+
+// ══════════════════════════════════════════
+// DOWNLOAD
+// ══════════════════════════════════════════
+function startDownload(platform, size) {
+  if (platform === 'Browser') {
+    // Simulate launching
+    const overlay = document.getElementById('dl-progress');
+    const fill = document.getElementById('dl-fill');
+    const txt = document.getElementById('dl-progress-text');
+    overlay.classList.add('show');
+    fill.style.width = '0';
+
+    const msgs = ['TEARING THE VEIL...', 'LOADING FRAGMENTS...', 'BINDING YOUR SOUL...', 'ENTERING THE WASTELAND...'];
+    let pct = 0, mi = 0;
+    txt.textContent = msgs[0] + ' 0%';
+    const iv = setInterval(() => {
+      pct += Math.random() * 6 + 1;
+      if (pct > 100) pct = 100;
+      fill.style.width = pct + '%';
+      mi = Math.floor(pct / 26);
+      txt.textContent = (msgs[mi] || msgs[3]) + ' ' + Math.floor(pct) + '%';
+      if (pct >= 100) {
+        clearInterval(iv);
+        setTimeout(() => {
+          overlay.classList.remove('show');
+          fill.style.width = '0';
+        }, 800);
+      }
+    }, 80);
+    return;
+  }
+
+  const overlay = document.getElementById('dl-progress');
+  const fill = document.getElementById('dl-fill');
+  const txt = document.getElementById('dl-progress-text');
+  overlay.classList.add('show');
+  fill.style.width = '0';
+
+  const msgs = [`PREPARING ${platform.toUpperCase()} BUILD...`, 'COMPRESSING SOUL DATA...', 'ENCRYPTING FRAGMENTS...', 'DOWNLOAD READY'];
+  let pct = 0, mi = 0;
+  txt.textContent = msgs[0] + ' 0%';
+
+  const iv = setInterval(() => {
+    pct += Math.random() * 5 + 1;
+    if (pct > 100) pct = 100;
+    fill.style.width = pct + '%';
+    mi = Math.floor(pct / 26);
+    txt.textContent = (msgs[mi] || msgs[3]) + ' ' + Math.floor(pct) + '%';
+    if (pct >= 100) {
+      clearInterval(iv);
+      setTimeout(() => {
+        overlay.classList.remove('show');
+        fill.style.width = '0';
+      }, 1000);
+    }
+  }, 90);
+}
+
+
+// ══════════════════════════════════════════
+// TWEAKS PANEL
+// ══════════════════════════════════════════
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "glowIntensity": "high",
+  "scanlines": true,
+  "accentColor": "teal",
+  "animationSpeed": "normal"
+}/*EDITMODE-END*/;
+
+let tweaks = { ...TWEAK_DEFAULTS };
+
+function applyTweaks() {
+  const root = document.documentElement;
+  if (tweaks.accentColor === 'purple') {
+    root.style.setProperty('--purple-mid', '#9333ea');
+    root.style.setProperty('--purple-bright', '#c084fc');
+  } else if (tweaks.accentColor === 'crimson') {
+    root.style.setProperty('--purple-mid', '#dc2626');
+    root.style.setProperty('--purple-bright', '#f87171');
+  } else if (tweaks.accentColor === 'teal') {
+    root.style.setProperty('--purple-mid', '#0d9488');
+    root.style.setProperty('--purple-bright', '#5eead4');
+  }
+  document.querySelector('.scanlines').style.opacity = tweaks.scanlines ? '1' : '0';
+  const ascii = document.getElementById('ascii-art');
+  if (tweaks.glowIntensity === 'high') {
+    ascii.style.textShadow = '0 0 8px var(--purple), 0 0 30px rgba(147,51,234,0.5), 0 0 80px rgba(107,33,168,0.4)';
+  } else if (tweaks.glowIntensity === 'low') {
+    ascii.style.textShadow = '0 0 4px var(--purple)';
+  } else {
+    ascii.style.textShadow = '';
+  }
+}
+
+// Tweaks panel HTML
+const tweakPanel = document.createElement('div');
+tweakPanel.id = 'tweaks-panel';
+tweakPanel.style.cssText = `
+  position: fixed; bottom: 24px; right: 24px; z-index: 200;
+  background: rgba(10,0,16,0.97);
+  border: 1px solid #6b21a8;
+  padding: 18px 20px;
+  width: 240px;
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  color: #c084fc;
+  display: none;
+  box-shadow: 0 0 30px rgba(107,33,168,0.3);
+`;
+tweakPanel.innerHTML = `
+  <div style="font-size:11px;letter-spacing:0.2em;color:#d8b4fe;margin-bottom:14px;border-bottom:1px solid #2d0050;padding-bottom:8px">TWEAKS</div>
+
+  <div style="margin-bottom:12px">
+    <div style="letter-spacing:0.15em;color:#7c5fa8;margin-bottom:6px">ACCENT COLOR</div>
+    <div style="display:flex;gap:8px">
+      <button onclick="setTweak('accentColor','purple')" style="padding:5px 10px;background:transparent;border:1px solid #6b21a8;color:#c084fc;font-family:inherit;font-size:9px;cursor:pointer;letter-spacing:0.1em">VOID</button>
+      <button onclick="setTweak('accentColor','crimson')" style="padding:5px 10px;background:transparent;border:1px solid #7f1d1d;color:#f87171;font-family:inherit;font-size:9px;cursor:pointer;letter-spacing:0.1em">BLOOD</button>
+      <button onclick="setTweak('accentColor','teal')" style="padding:5px 10px;background:transparent;border:1px solid #0d9488;color:#5eead4;font-family:inherit;font-size:9px;cursor:pointer;letter-spacing:0.1em">RIFT</button>
+    </div>
+  </div>
+
+  <div style="margin-bottom:12px">
+    <div style="letter-spacing:0.15em;color:#7c5fa8;margin-bottom:6px">GLOW INTENSITY</div>
+    <div style="display:flex;gap:8px">
+      <button onclick="setTweak('glowIntensity','low')" style="padding:5px 10px;background:transparent;border:1px solid #2d0050;color:#7c5fa8;font-family:inherit;font-size:9px;cursor:pointer;letter-spacing:0.1em">DIM</button>
+      <button onclick="setTweak('glowIntensity','normal')" style="padding:5px 10px;background:transparent;border:1px solid #6b21a8;color:#c084fc;font-family:inherit;font-size:9px;cursor:pointer;letter-spacing:0.1em">NORM</button>
+      <button onclick="setTweak('glowIntensity','high')" style="padding:5px 10px;background:transparent;border:1px solid #9333ea;color:#d8b4fe;font-family:inherit;font-size:9px;cursor:pointer;letter-spacing:0.1em">BLAZE</button>
+    </div>
+  </div>
+
+  <div>
+    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;letter-spacing:0.15em;color:#7c5fa8">
+      <input type="checkbox" id="tweak-scan" ${tweaks.scanlines ? 'checked' : ''} onchange="setTweak('scanlines',this.checked)" style="accent-color:#9333ea">
+      SCANLINES
+    </label>
+  </div>
+`;
+document.body.appendChild(tweakPanel);
+
+function setTweak(key, val) {
+  tweaks[key] = val;
+  applyTweaks();
+  window.parent.postMessage({ type: '__edit_mode_set_keys', edits: { [key]: val } }, '*');
+}
+
+window.addEventListener('message', e => {
+  if (e.data?.type === '__activate_edit_mode')   tweakPanel.style.display = 'block';
+  if (e.data?.type === '__deactivate_edit_mode') tweakPanel.style.display = 'none';
+});
+window.parent.postMessage({ type: '__edit_mode_available' }, '*');
+</script>
+</body>
+</html>
